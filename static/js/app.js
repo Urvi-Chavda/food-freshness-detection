@@ -1,1094 +1,401 @@
 const SERVER_IP = window.location.origin;
 
-const MIN_CONFIDENCE = 70;
+particlesJS("particles-js", particlesConfig);
 
-const HISTORY_KEY = "foodFreshPredictionHistory";
-const MAX_HISTORY_ITEMS = 10;
-
-
-// ==========================================
-// PARTICLES
-// ==========================================
-
-if (
-  typeof particlesJS !== "undefined" &&
-  typeof particlesConfig !== "undefined"
-) {
-  particlesJS(
-    "particles-js",
-    particlesConfig
-  );
-}
-
-
-// ==========================================
-// DOM ELEMENTS
-// ==========================================
-
-const selectElement =
-  document.getElementById("options");
-
-const dragDropElement =
-  document.getElementById("drag-n-drop");
-
-const webcamElement =
-  document.getElementById("webcam");
-
-const resultElement =
-  document.getElementById("result");
-
-const resultMessageElement =
-  document.getElementById("result-msg");
-
-
-// ==========================================
-// SELECT DETECTION METHOD
-// ==========================================
+const selectElement = document.getElementById("options");
+const dragDropElement = document.getElementById("drag-n-drop");
+const webcamElement = document.getElementById("webcam");
+const resultElement = document.getElementById("result");
+const resultMessageElement = document.getElementById("result-msg");
+const historyBody = document.getElementById("history-body");
 
 function selectOption() {
+  resultElement.style.display = "none";
 
-  hideResult();
+  if (selectElement.value === "drag-n-drop") {
+    dragDropElement.style.display = "block";
+    webcamElement.style.display = "none";
 
-  if (
-    selectElement.value === "drag-n-drop"
-  ) {
+    if (typeof stopCamera === "function") {
+      stopCamera();
+    }
+  } else {
+    dragDropElement.style.display = "none";
+    webcamElement.style.display = "block";
 
-    dragDropElement.style.display =
-      "block";
-
-    webcamElement.style.display =
-      "none";
-
-  } else if (
-    selectElement.value === "webcam"
-  ) {
-
-    dragDropElement.style.display =
-      "none";
-
-    webcamElement.style.display =
-      "block";
-
+    if (typeof webcamSetUp === "function") {
+      webcamSetUp();
+    }
   }
-
 }
 
+async function classify(e) {
+  e.preventDefault();
 
-// ==========================================
-// IMAGE UPLOAD
-// ==========================================
+  const fileField = document.getElementById("fileElem");
 
-function classify(event) {
-
-  event.preventDefault();
-
-  const fileField =
-    document.getElementById("fileElem");
-
-  if (
-    !fileField.files ||
-    fileField.files.length === 0
-  ) {
-
-    alert(
-      "Please select a food image first."
-    );
-
+  if (!fileField || !fileField.files || fileField.files.length === 0) {
+    alert("Please select an image first.");
     return;
   }
 
-  const formData =
-    new FormData();
+  const file = fileField.files[0];
 
-  formData.append(
-    "file",
-    fileField.files[0]
-  );
+  if (file.size > 2 * 1024 * 1024) {
+    alert("Image size must be less than 2 MB.");
+    return;
+  }
 
-  classifyFromCam(
-    formData
-  );
+  const formData = new FormData();
+  formData.append("file", file);
 
+  await classifyFromCam(formData);
 }
 
-
-// ==========================================
-// SEND IMAGE TO FLASK SERVER
-// ==========================================
-
-async function classifyFromCam(shot) {
-
+async function classifyFromCam(formData) {
   try {
+    showLoadingState(true);
 
-    showLoading();
+    const response = await fetch(SERVER_IP + "/", {
+      method: "POST",
+      body: formData,
+    });
 
-    const response =
-      await fetch(
-        SERVER_IP + "/",
-        {
-          method: "POST",
-          body: shot
-        }
-      );
+    let result;
 
-    const result =
-      await response.json();
+    try {
+      result = await response.json();
+    } catch (jsonError) {
+      throw new Error("Server returned an invalid response.");
+    }
 
     if (!response.ok) {
-
-      hideResult();
-
-      alert(
-        result.message ||
-        "Unable to analyze the image."
-      );
-
-      return;
+      throw new Error(result.message || "Prediction failed.");
     }
 
     outputResult(result);
-
   } catch (error) {
-
-    console.error(
-      "Prediction Error:",
-      error
-    );
-
-    hideResult();
+    console.error("Prediction Error:", error);
 
     alert(
-      "Unable to connect to the Food Freshness Detection server."
+      "Prediction failed.\n\n" +
+        error.message +
+        "\n\nPlease try again with another image."
     );
-
+  } finally {
+    showLoadingState(false);
   }
-
 }
-
-
-// ==========================================
-// LOADING STATE
-// ==========================================
-
-function showLoading() {
-
-  resultElement.style.display =
-    "block";
-
-  resultElement.classList.remove(
-    "fresh-result",
-    "spoiled-result",
-    "unknown-result"
-  );
-
-  resultMessageElement.innerHTML = `
-
-    <div class="analysis-loading">
-
-      <div class="loading-spinner"></div>
-
-      <div>
-
-        <strong>
-          Analyzing Food Image...
-        </strong>
-
-        <span>
-          AI model is checking food type and freshness.
-        </span>
-
-      </div>
-
-    </div>
-
-  `;
-
-}
-
-
-function hideResult() {
-
-  resultElement.style.display =
-    "none";
-
-}
-
-
-// ==========================================
-// LABEL PARSER
-// ==========================================
-
-function parsePredictionLabel(label) {
-
-  const cleanLabel =
-    String(label || "")
-      .replace(/_/g, " ")
-      .replace(/-/g, " ")
-      .trim();
-
-  const lowerLabel =
-    cleanLabel.toLowerCase();
-
-  let status =
-    "Unknown";
-
-  let food =
-    cleanLabel;
-
-
-  if (
-    lowerLabel.includes("rotten") ||
-    lowerLabel.includes("spoiled")
-  ) {
-
-    status =
-      "Spoiled";
-
-    food =
-      cleanLabel
-        .replace(/rotten/gi, "")
-        .replace(/spoiled/gi, "")
-        .trim();
-
-  } else if (
-    lowerLabel.includes("fresh")
-  ) {
-
-    status =
-      "Fresh";
-
-    food =
-      cleanLabel
-        .replace(/fresh/gi, "")
-        .trim();
-
-  }
-
-
-  food =
-    food
-      .toLowerCase()
-      .replace(
-        /\b\w/g,
-        char => char.toUpperCase()
-      );
-
-
-  if (!food) {
-
-    food =
-      "Food";
-
-  }
-
-
-  return {
-    food,
-    status
-  };
-
-}
-
-
-// ==========================================
-// FOOD EMOJI
-// ==========================================
-
-function getFoodEmoji(food) {
-
-  const name =
-    String(food).toLowerCase();
-
-  if (
-    name.includes("apple")
-  ) {
-    return "🍎";
-  }
-
-  if (
-    name.includes("banana")
-  ) {
-    return "🍌";
-  }
-
-  if (
-    name.includes("orange")
-  ) {
-    return "🍊";
-  }
-
-  return "🍽️";
-
-}
-
-
-// ==========================================
-// LOW CONFIDENCE RESULT
-// ==========================================
-
-function outputLowConfidence(confidence) {
-
-  resultElement.classList.remove(
-    "fresh-result",
-    "spoiled-result"
-  );
-
-  resultElement.classList.add(
-    "unknown-result"
-  );
-
-  resultMessageElement.innerHTML = `
-
-    <div class="prediction-summary">
-
-      <div class="prediction-food-icon">
-        ⚠️
-      </div>
-
-      <div class="prediction-main">
-
-        <span class="prediction-label">
-          Detection Status
-        </span>
-
-        <h2>
-          Unable to Identify Confidently
-        </h2>
-
-      </div>
-
-      <div class="status-pill unknown-result">
-        ? Unsure
-      </div>
-
-    </div>
-
-
-    <div class="prediction-item">
-
-      <span class="metric-label">
-        Model Confidence
-      </span>
-
-      <strong>
-        ${confidence.toFixed(1)}%
-      </strong>
-
-      <div class="metric-bar">
-
-        <div
-          class="metric-fill confidence-fill"
-          style="width:${confidence}%">
-        </div>
-
-      </div>
-
-    </div>
-
-
-    <div class="recommendation-box">
-
-      <div class="recommendation-icon">
-        📷
-      </div>
-
-      <div>
-
-        <span>
-          Camera Guidance
-        </span>
-
-        <strong>
-          Move the fruit closer, keep it inside the guide box,
-          use good lighting and a plain background.
-        </strong>
-
-      </div>
-
-    </div>
-
-
-    <div class="result-note">
-      Predictions below ${MIN_CONFIDENCE}% confidence
-      are not treated as final results.
-    </div>
-
-  `;
-
-  resultElement.style.display =
-    "block";
-
-  resultElement.scrollIntoView({
-    behavior: "smooth",
-    block: "nearest"
-  });
-
-  speak(
-    "Low confidence prediction. Please move the fruit closer to the camera."
-  );
-
-}
-
-
-// ==========================================
-// FINAL OUTPUT RESULT
-// ==========================================
 
 function outputResult(result) {
-
-  const prediction =
-    parsePredictionLabel(
-      result.label
-    );
-
-  const food =
-    prediction.food;
-
-  const status =
-    prediction.status;
-
-  let confidence =
-    Number(
-      result.percentage
-    );
-
-
-  if (
-    Number.isNaN(confidence)
-  ) {
-
-    confidence = 0;
-
-  }
-
-
-  confidence =
-    Math.max(
-      0,
-      Math.min(
-        100,
-        confidence
-      )
-    );
-
-
-  // Low-confidence handling
-  if (
-    confidence < MIN_CONFIDENCE
-  ) {
-
-    outputLowConfidence(
-      confidence
-    );
-
+  if (!result || !result.label) {
+    alert("Invalid prediction received from server.");
     return;
   }
 
+  const rawLabel = String(result.label).toLowerCase().trim();
+  const confidence = Number(result.percentage) || 0;
 
-  let freshnessScore;
-  let spoilageRisk;
-  let recommendation;
-  let statusIcon;
-  let statusClass;
+  let fruitName = "Unknown";
+  let freshnessStatus = "Unknown";
 
-
-  if (
-    status === "Fresh"
-  ) {
-
-    freshnessScore =
-      confidence;
-
-    spoilageRisk =
-      100 - confidence;
-
-    recommendation =
-      "Looks fresh based on visual analysis.";
-
-    statusIcon =
-      "✓";
-
-    statusClass =
-      "fresh-result";
-
-  } else if (
-    status === "Spoiled"
-  ) {
-
-    freshnessScore =
-      100 - confidence;
-
-    spoilageRisk =
-      confidence;
-
-    recommendation =
-      "Visual signs of spoilage detected. Inspect carefully before use.";
-
-    statusIcon =
-      "!";
-
-    statusClass =
-      "spoiled-result";
-
-  } else {
-
-    freshnessScore =
-      confidence;
-
-    spoilageRisk =
-      100 - confidence;
-
-    recommendation =
-      "Prediction completed. Manual inspection is also recommended.";
-
-    statusIcon =
-      "?";
-
-    statusClass =
-      "unknown-result";
-
+  if (rawLabel.includes("apple")) {
+    fruitName = "Apple";
+  } else if (rawLabel.includes("banana")) {
+    fruitName = "Banana";
+  } else if (rawLabel.includes("orange")) {
+    fruitName = "Orange";
   }
 
+  if (rawLabel.includes("fresh")) {
+    freshnessStatus = "Fresh";
+  }
 
-  freshnessScore =
-    Math.max(
-      0,
-      Math.min(
-        100,
-        freshnessScore
-      )
-    );
+  if (rawLabel.includes("rotten")) {
+    freshnessStatus = "Spoiled";
+  }
 
+  if (confidence < 70) {
+    resultElement.style.display = "block";
 
-  spoilageRisk =
-    Math.max(
-      0,
-      Math.min(
-        100,
-        spoilageRisk
-      )
-    );
+    resultMessageElement.innerHTML = `
+      <div class="prediction-card low-confidence">
+        <div class="result-icon">⚠️</div>
 
+        <h3>Low Confidence Prediction</h3>
 
-  const foodEmoji =
-    getFoodEmoji(food);
+        <p>
+          The AI could not confidently identify this fruit.
+        </p>
 
+        <div class="prediction-info">
+          <div class="info-row">
+            <span>Possible Food</span>
+            <strong>${fruitName}</strong>
+          </div>
 
-  resultElement.classList.remove(
-    "fresh-result",
-    "spoiled-result",
-    "unknown-result"
-  );
+          <div class="info-row">
+            <span>Model Confidence</span>
+            <strong>${confidence.toFixed(2)}%</strong>
+          </div>
+        </div>
 
-  resultElement.classList.add(
-    statusClass
-  );
+        <div class="recommendation warning">
+          Move the fruit closer to the camera, improve lighting,
+          and keep the fruit inside the center guide.
+        </div>
+      </div>
+    `;
 
+    scrollToResult();
+    return;
+  }
+
+  const freshnessScore =
+    freshnessStatus === "Fresh"
+      ? confidence
+      : Math.max(0, 100 - confidence);
+
+  const spoilageRisk =
+    freshnessStatus === "Spoiled"
+      ? confidence
+      : Math.max(0, 100 - confidence);
+
+  let statusIcon = freshnessStatus === "Fresh" ? "✓" : "⚠";
+  let recommendation = "";
+
+  if (freshnessStatus === "Fresh") {
+    recommendation =
+      "Looks fresh based on visual analysis. Store properly and consume while fresh.";
+  } else {
+    recommendation =
+      "Visible spoilage characteristics were detected. Please inspect the fruit carefully before use.";
+  }
+
+  resultElement.style.display = "block";
 
   resultMessageElement.innerHTML = `
+    <div class="prediction-card">
 
-    <div class="prediction-summary">
+      <div class="result-header">
+        <div class="result-icon">
+          ${freshnessStatus === "Fresh" ? "🍃" : "⚠️"}
+        </div>
 
-      <div class="prediction-food-icon">
-        ${foodEmoji}
+        <div>
+          <span class="result-label">Detected Food</span>
+          <h2>${fruitName}</h2>
+        </div>
       </div>
 
-
-      <div class="prediction-main">
-
-        <span class="prediction-label">
-          Detected Food
-        </span>
-
-        <h2>
-          ${food}
-        </h2>
-
+      <div class="freshness-status ${
+        freshnessStatus === "Fresh" ? "fresh" : "spoiled"
+      }">
+        ${statusIcon} ${freshnessStatus}
       </div>
 
+      <div class="prediction-details">
 
-      <div class="status-pill ${statusClass}">
+        <div class="metric-card">
+          <span>Model Confidence</span>
+          <strong>${confidence.toFixed(2)}%</strong>
 
-        <span>
-          ${statusIcon}
-        </span>
-
-        ${status}
-
-      </div>
-
-    </div>
-
-
-    <div class="prediction-grid">
-
-
-      <div class="prediction-item">
-
-        <span class="metric-label">
-          Model Confidence
-        </span>
-
-        <strong>
-          ${confidence.toFixed(1)}%
-        </strong>
-
-        <div class="metric-bar">
-
-          <div
-            class="metric-fill confidence-fill"
-            style="width:${confidence}%">
+          <div class="metric-progress">
+            <div
+              class="metric-progress-fill"
+              style="width:${Math.min(confidence, 100)}%"
+            ></div>
           </div>
+        </div>
 
+        <div class="metric-card">
+          <span>Freshness Score</span>
+          <strong>${freshnessScore.toFixed(2)}%</strong>
+
+          <div class="metric-progress">
+            <div
+              class="metric-progress-fill"
+              style="width:${Math.min(freshnessScore, 100)}%"
+            ></div>
+          </div>
+        </div>
+
+        <div class="metric-card">
+          <span>Spoilage Risk</span>
+          <strong>${spoilageRisk.toFixed(2)}%</strong>
+
+          <div class="metric-progress">
+            <div
+              class="metric-progress-fill"
+              style="width:${Math.min(spoilageRisk, 100)}%"
+            ></div>
+          </div>
         </div>
 
       </div>
 
-
-      <div class="prediction-item">
-
-        <span class="metric-label">
-          Freshness Score
-        </span>
-
-        <strong>
-          ${freshnessScore.toFixed(1)}%
-        </strong>
-
-        <div class="metric-bar">
-
-          <div
-            class="metric-fill freshness-fill"
-            style="width:${freshnessScore}%">
-          </div>
-
-        </div>
-
+      <div class="recommendation">
+        <strong>AI Recommendation</strong>
+        <p>${recommendation}</p>
       </div>
 
-
-      <div class="prediction-item">
-
-        <span class="metric-label">
-          Spoilage Risk
-        </span>
-
-        <strong>
-          ${spoilageRisk.toFixed(1)}%
-        </strong>
-
-        <div class="metric-bar">
-
-          <div
-            class="metric-fill spoilage-fill"
-            style="width:${spoilageRisk}%">
-          </div>
-
-        </div>
-
+      <div class="result-disclaimer">
+        Freshness Score and Spoilage Risk are visual AI indicators
+        derived from model confidence. They are not laboratory measurements.
       </div>
 
     </div>
-
-
-    <div class="recommendation-box">
-
-      <div class="recommendation-icon">
-        💡
-      </div>
-
-      <div>
-
-        <span>
-          AI Recommendation
-        </span>
-
-        <strong>
-          ${recommendation}
-        </strong>
-
-      </div>
-
-    </div>
-
-
-    <div class="result-note">
-      Model confidence is the classifier's prediction confidence.
-      Freshness score and spoilage risk are visual indicators derived
-      from the predicted class and are not laboratory measurements.
-    </div>
-
   `;
 
-
-  // SAVE TO HISTORY
-  savePredictionHistory(
-    food,
-    status,
-    confidence
-  );
-
-
-  resultElement.style.display =
-    "block";
-
-
-  resultElement.scrollIntoView({
-    behavior: "smooth",
-    block: "nearest"
+  addPredictionToHistory({
+    fruit: fruitName,
+    status: freshnessStatus,
+    confidence: confidence,
   });
 
-
   speak(
-    `${food} detected. ` +
-    `The food appears ${status}. ` +
-    `Model confidence is ${confidence.toFixed(1)} percent.`
+    `${fruitName} detected. ${freshnessStatus}. Model confidence ${confidence.toFixed(
+      1
+    )} percent.`
   );
 
+  scrollToResult();
 }
 
+function addPredictionToHistory(prediction) {
+  if (!historyBody) return;
 
-// ==========================================
-// TEXT TO SPEECH
-// ==========================================
+  const predictions = getPredictionHistory();
 
-function speak(text) {
+  predictions.unshift({
+    ...prediction,
+    timestamp: new Date().toLocaleString(),
+  });
 
-  if (
-    "speechSynthesis" in window
-  ) {
-
-    window
-      .speechSynthesis
-      .cancel();
-
-
-    const utterance =
-      new SpeechSynthesisUtterance(
-        text
-      );
-
-
-    utterance.lang =
-      "en-US";
-
-    utterance.rate =
-      0.95;
-
-
-    window
-      .speechSynthesis
-      .speak(
-        utterance
-      );
-
+  if (predictions.length > 10) {
+    predictions.pop();
   }
 
-}
-
-
-// ==========================================
-// PREDICTION HISTORY
-// ==========================================
-
-function getPredictionHistory() {
-
-  try {
-
-    const storedHistory =
-      localStorage.getItem(
-        HISTORY_KEY
-      );
-
-    return storedHistory
-      ? JSON.parse(storedHistory)
-      : [];
-
-  } catch (error) {
-
-    console.error(
-      "History Read Error:",
-      error
-    );
-
-    return [];
-
-  }
-
-}
-
-
-function savePredictionHistory(
-  food,
-  status,
-  confidence
-) {
-
-  const history =
-    getPredictionHistory();
-
-
-  const prediction = {
-
-    food: food,
-
-    status: status,
-
-    confidence:
-      Number(confidence).toFixed(1),
-
-    timestamp:
-      new Date().toISOString()
-
-  };
-
-
-  history.unshift(
-    prediction
+  localStorage.setItem(
+    "foodFreshPredictionHistory",
+    JSON.stringify(predictions)
   );
-
-
-  const limitedHistory =
-    history.slice(
-      0,
-      MAX_HISTORY_ITEMS
-    );
-
-
-  try {
-
-    localStorage.setItem(
-      HISTORY_KEY,
-      JSON.stringify(
-        limitedHistory
-      )
-    );
-
-  } catch (error) {
-
-    console.error(
-      "History Save Error:",
-      error
-    );
-
-  }
-
 
   renderPredictionHistory();
-
 }
 
+function getPredictionHistory() {
+  try {
+    const stored = localStorage.getItem("foodFreshPredictionHistory");
 
-function formatHistoryTime(timestamp) {
-
-  const date =
-    new Date(timestamp);
-
-
-  if (
-    Number.isNaN(
-      date.getTime()
-    )
-  ) {
-
-    return "-";
-
-  }
-
-
-  return date.toLocaleString(
-    undefined,
-    {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit"
+    if (!stored) {
+      return [];
     }
-  );
 
+    return JSON.parse(stored);
+  } catch (error) {
+    console.error("Unable to load prediction history:", error);
+    return [];
+  }
 }
-
 
 function renderPredictionHistory() {
+  if (!historyBody) return;
 
-  const historyBody =
-    document.getElementById(
-      "history-body"
-    );
+  const predictions = getPredictionHistory();
 
-
-  if (!historyBody) {
-
-    return;
-
-  }
-
-
-  const history =
-    getPredictionHistory();
-
-
-  if (
-    history.length === 0
-  ) {
-
+  if (predictions.length === 0) {
     historyBody.innerHTML = `
-
-      <tr class="empty-history">
-
-        <td colspan="4">
+      <tr>
+        <td colspan="4" style="text-align:center;">
           No predictions yet.
         </td>
-
       </tr>
-
     `;
 
     return;
-
   }
 
+  historyBody.innerHTML = predictions
+    .map(
+      (prediction) => `
+        <tr>
+          <td>${prediction.fruit}</td>
 
-  historyBody.innerHTML =
-    history
-      .map(
-        item => {
+          <td>
+            <span class="history-status ${
+              prediction.status === "Fresh" ? "fresh" : "spoiled"
+            }">
+              ${prediction.status}
+            </span>
+          </td>
 
-          const emoji =
-            getFoodEmoji(
-              item.food
-            );
+          <td>${Number(prediction.confidence).toFixed(2)}%</td>
 
-
-          let statusClass =
-            "history-unknown";
-
-
-          if (
-            item.status === "Fresh"
-          ) {
-
-            statusClass =
-              "history-fresh";
-
-          } else if (
-            item.status === "Spoiled"
-          ) {
-
-            statusClass =
-              "history-spoiled";
-
-          }
-
-
-          return `
-
-            <tr>
-
-              <td>
-
-                <div class="history-food">
-
-                  <span>
-                    ${emoji}
-                  </span>
-
-                  <strong>
-                    ${item.food}
-                  </strong>
-
-                </div>
-
-              </td>
-
-
-              <td>
-
-                <span
-                  class="history-status ${statusClass}"
-                >
-                  ${item.status}
-                </span>
-
-              </td>
-
-
-              <td>
-
-                <strong>
-                  ${item.confidence}%
-                </strong>
-
-              </td>
-
-
-              <td>
-                ${formatHistoryTime(item.timestamp)}
-              </td>
-
-            </tr>
-
-          `;
-
-        }
-      )
-      .join("");
-
+          <td>${prediction.timestamp}</td>
+        </tr>
+      `
+    )
+    .join("");
 }
-
-
-// ==========================================
-// CLEAR HISTORY
-// ==========================================
 
 function clearPredictionHistory() {
-
-  const history =
-    getPredictionHistory();
-
-
-  if (
-    history.length === 0
-  ) {
-
-    return;
-
-  }
-
-
-  const confirmed =
-    confirm(
-      "Are you sure you want to clear prediction history?"
-    );
-
-
-  if (!confirmed) {
-
-    return;
-
-  }
-
-
-  localStorage.removeItem(
-    HISTORY_KEY
-  );
-
-
+  localStorage.removeItem("foodFreshPredictionHistory");
   renderPredictionHistory();
-
 }
 
+function showLoadingState(isLoading) {
+  const classifyButton = document.getElementById("classify-btn");
+  const webcamButton = document.getElementById("webcam-classify-btn");
 
-// ==========================================
-// LOAD HISTORY ON PAGE START
-// ==========================================
+  if (classifyButton) {
+    classifyButton.disabled = isLoading;
 
-window.addEventListener(
-  "DOMContentLoaded",
-  function() {
-
-    renderPredictionHistory();
-
+    classifyButton.innerHTML = isLoading
+      ? "Analyzing..."
+      : "Analyze Freshness";
   }
-);
+
+  if (webcamButton) {
+    webcamButton.disabled = isLoading;
+
+    webcamButton.innerHTML = isLoading
+      ? "Analyzing..."
+      : "Analyze Live Frame";
+  }
+}
+
+function scrollToResult() {
+  if (!resultElement) return;
+
+  setTimeout(() => {
+    resultElement.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+  }, 100);
+}
+
+function speak(text) {
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(text);
+
+    utterance.lang = "en-US";
+    utterance.rate = 1;
+    utterance.pitch = 1;
+
+    window.speechSynthesis.speak(utterance);
+  }
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  renderPredictionHistory();
+
+  if (selectElement) {
+    selectOption();
+
+    selectElement.addEventListener("change", selectOption);
+  }
+});

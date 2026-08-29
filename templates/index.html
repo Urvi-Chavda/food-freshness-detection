@@ -4,66 +4,609 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FruitNET Classification Demo</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Major+Mono+Display">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}" type="text/css">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/drag.css') }}" type="text/css">
+
+  <title>Food Freshness Detection | AI System</title>
+
+  <!-- Google Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  >
+
+  <!-- Drag & Drop CSS -->
+  <link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='css/drag.css') }}?v=10"
+  >
+
+  <!-- Main CSS -->
+  <link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='css/main.css') }}?v=10"
+  >
 </head>
 
 <body>
-  <section id="controls">
-    <h1><span>Introducing FruitNet</span></h1>
-    <select name="options" id="options" onchange="selectOption()">
-      <option disabled selected>Select an option to classify fruits</option>
-      <option value="drag-n-drop">Drag and drop a fruit picture</option>
-      <option value="webcam">Use your webcam to scan fruits</option>
-    </select>
 
-    <!-- Drag-n-Drop option -->
-    <div id="drag-n-drop">
-      <div id="drop-area">
-        <form class="my-form" onsubmit="classify(event)">
-          <p>
-            Upload fruit image with the file dialog or by 
-            dragging and dropping images onto the dashed region
-          </p>
-          <input 
-            type="file" name="file" id="fileElem" 
-            accept=".jpg, .jpeg, .png" onchange="handleFiles(this.files)"
-          >
-          <label class="button" for="fileElem">Select an image</label>
-          <div id="gallery"></div>
-          <button class="button" id="classify-btn" type="submit">
-            Classify
-          </button>
-        </form>
+  <div class="app-wrapper">
+
+    <!-- ================= HEADER ================= -->
+    <header class="top-header">
+
+      <div class="brand">
+
+        <div class="logo-icon">
+          🍏
+        </div>
+
+        <div class="brand-text">
+          <h2>FoodFresh AI</h2>
+          <p>AI-Based Food Quality Detection</p>
+        </div>
+
       </div>
-    </div>
 
-    <!-- Webcamera option -->
-    <div id="webcam">
-      <canvas id="canvas"></canvas>
-      <video id="video">Video stream not available.</video>
-      <button class="button" id="webcam-classify-btn">
-        Classify
-      </button>
-    </div>
+      <div class="system-status">
+        <span class="status-dot"></span>
+        AI System Online
+      </div>
 
-    <!-- Result output section -->
-    <div id="result">
-      <h3>Result:</h3>
-      <p id="result-msg"></p>
-    </div>
-  </section>
+    </header>
 
+
+    <!-- ================= MAIN ================= -->
+    <main class="main-container">
+
+      <!-- HERO -->
+      <section class="hero-section">
+
+        <div class="badge">
+          ✨ Machine Learning Powered
+        </div>
+
+        <h1>
+          Real-Time Food
+          <span>Freshness Detection</span>
+        </h1>
+
+        <p class="hero-description">
+          Analyze fruit freshness instantly using Machine Learning,
+          Deep Learning, Computer Vision and real-time image processing.
+        </p>
+
+      </section>
+
+
+      <!-- ================= ANALYZER ================= -->
+      <section id="controls" class="dashboard-card">
+
+        <div class="dashboard-header">
+
+          <div>
+            <h2>Freshness Analyzer</h2>
+
+            <p>
+              Upload an image or use your camera to analyze food freshness.
+            </p>
+          </div>
+
+          <div class="ai-badge">
+            AI
+          </div>
+
+        </div>
+
+
+        <!-- Detection Method -->
+        <div class="input-selector">
+
+          <label for="options">
+            Detection Method
+          </label>
+
+          <select
+            name="options"
+            id="options"
+            onchange="selectOption()"
+          >
+
+            <option value="" disabled selected>
+              Choose how you want to analyze food
+            </option>
+
+            <option value="drag-n-drop">
+              📁 Upload Food Image
+            </option>
+
+            <option value="webcam">
+              📷 Live Camera Detection
+            </option>
+
+          </select>
+
+        </div>
+
+
+        <!-- ================= IMAGE UPLOAD ================= -->
+        <div id="drag-n-drop">
+
+          <div id="drop-area">
+
+            <form
+              class="my-form"
+              onsubmit="classify(event)"
+            >
+
+              <div class="upload-icon">
+                📤
+              </div>
+
+              <h3>
+                Upload Food Image
+              </h3>
+
+              <p>
+                Drag and drop a fruit image here or select an image
+                from your computer.
+              </p>
+
+              <p class="supported-format">
+                Supported formats: JPG, JPEG and PNG
+              </p>
+
+              <input
+                type="file"
+                name="file"
+                id="fileElem"
+                accept=".jpg,.jpeg,.png"
+                onchange="handleFiles(this.files)"
+              >
+
+              <label
+                for="fileElem"
+                class="button primary-button"
+              >
+                📁 Select Image
+              </label>
+
+              <div id="gallery"></div>
+
+              <button
+                type="submit"
+                class="button analyze-button"
+                id="classify-btn"
+              >
+                🔍 Analyze Freshness
+              </button>
+
+            </form>
+
+          </div>
+
+        </div>
+
+
+        <!-- ================= LIVE CAMERA ================= -->
+        <div id="webcam">
+
+          <div class="camera-header">
+
+            <div>
+              <h3>Live Camera Detection</h3>
+
+              <p>
+                Position one fruit clearly inside the center guide box.
+              </p>
+            </div>
+
+            <span class="live-badge">
+              ● LIVE
+            </span>
+
+          </div>
+
+
+          <div class="camera-container">
+
+            <canvas id="canvas"></canvas>
+
+            <video
+              id="video"
+              autoplay
+              playsinline
+              muted
+            >
+              Video stream not available.
+            </video>
+
+
+            <div class="camera-guide">
+
+              <div class="guide-box">
+                <span>Place Fruit Here</span>
+              </div>
+
+            </div>
+
+          </div>
+
+
+          <p class="camera-tip">
+            Tip: Use good lighting, a plain background and keep only
+            one Apple, Banana or Orange inside the guide box.
+          </p>
+
+
+          <button
+            type="button"
+            class="button analyze-button"
+            id="webcam-classify-btn"
+            disabled
+          >
+            Starting Camera...
+          </button>
+
+        </div>
+
+
+        <!-- ================= RESULT ================= -->
+        <div id="result" class="result-card">
+
+          <div class="result-title">
+
+            <span class="result-icon">
+              🧠
+            </span>
+
+            <div>
+              <h3>AI Analysis Result</h3>
+
+              <p>
+                Prediction generated by the trained freshness model
+              </p>
+            </div>
+
+          </div>
+
+
+          <div class="result-output">
+
+            <div id="result-msg">
+              Select an image or use your camera to begin analysis.
+            </div>
+
+          </div>
+
+        </div>
+
+
+        <!-- ================= INFO CARDS ================= -->
+        <div class="info-grid">
+
+          <div class="info-card">
+
+            <div class="info-icon">
+              🍎
+            </div>
+
+            <div>
+              <span>Supported Fruits</span>
+              <strong>Apple, Banana & Orange</strong>
+            </div>
+
+          </div>
+
+
+          <div class="info-card">
+
+            <div class="info-icon">
+              🧠
+            </div>
+
+            <div>
+              <span>AI Technology</span>
+              <strong>Deep Learning</strong>
+            </div>
+
+          </div>
+
+
+          <div class="info-card">
+
+            <div class="info-icon">
+              ⚡
+            </div>
+
+            <div>
+              <span>Prediction Mode</span>
+              <strong>Live Frame Detection</strong>
+            </div>
+
+          </div>
+
+        </div>
+
+
+        <!-- ================= PREDICTION HISTORY ================= -->
+        <div class="history-section">
+
+          <div class="history-header">
+
+            <div>
+              <h3>Recent Predictions</h3>
+
+              <p>
+                Latest food freshness analysis results stored on this device.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              class="clear-history-btn"
+              onclick="clearPredictionHistory()"
+            >
+              Clear History
+            </button>
+
+          </div>
+
+
+          <div class="history-table-wrapper">
+
+            <table class="history-table">
+
+              <thead>
+
+                <tr>
+                  <th>Food</th>
+                  <th>Status</th>
+                  <th>Confidence</th>
+                  <th>Time</th>
+                </tr>
+
+              </thead>
+
+
+              <tbody id="history-body">
+
+                <tr class="empty-history">
+
+                  <td colspan="4">
+                    No predictions yet.
+                  </td>
+
+                </tr>
+
+              </tbody>
+
+            </table>
+
+          </div>
+
+        </div>
+
+
+        <!-- ================= MODEL PERFORMANCE ================= -->
+        <div class="model-section">
+
+          <div class="model-section-header">
+
+            <div>
+
+              <h3>
+                Model Performance
+              </h3>
+
+              <p>
+                Technical details of the trained food freshness
+                classification model.
+              </p>
+
+            </div>
+
+            <div class="model-accuracy-badge">
+              ✓ 99.26% Test Accuracy
+            </div>
+
+          </div>
+
+
+          <div class="model-stats-grid">
+
+            <div class="model-stat-card">
+
+              <div class="model-stat-icon">
+                🧠
+              </div>
+
+              <div>
+                <span>Base Model</span>
+                <strong>MobileNetV2</strong>
+              </div>
+
+            </div>
+
+
+            <div class="model-stat-card">
+
+              <div class="model-stat-icon">
+                🔁
+              </div>
+
+              <div>
+                <span>Learning Method</span>
+                <strong>Transfer Learning</strong>
+              </div>
+
+            </div>
+
+
+            <div class="model-stat-card">
+
+              <div class="model-stat-icon">
+                🏷️
+              </div>
+
+              <div>
+                <span>Total Classes</span>
+                <strong>6 Classes</strong>
+              </div>
+
+            </div>
+
+
+            <div class="model-stat-card">
+
+              <div class="model-stat-icon">
+                🔄
+              </div>
+
+              <div>
+                <span>Training Epochs</span>
+                <strong>20 Epochs</strong>
+              </div>
+
+            </div>
+
+
+            <div class="model-stat-card">
+
+              <div class="model-stat-icon">
+                🖼️
+              </div>
+
+              <div>
+                <span>Training Images</span>
+                <strong>10,901</strong>
+              </div>
+
+            </div>
+
+
+            <div class="model-stat-card">
+
+              <div class="model-stat-icon">
+                🧪
+              </div>
+
+              <div>
+                <span>Validation/Test Images</span>
+                <strong>2,698</strong>
+              </div>
+
+            </div>
+
+          </div>
+
+
+          <!-- Classes -->
+          <div class="model-classes-box">
+
+            <div class="model-classes-title">
+              Classification Classes
+            </div>
+
+            <div class="model-class-list">
+
+              <span>🍎 Fresh Apple</span>
+
+              <span>🍌 Fresh Banana</span>
+
+              <span>🍊 Fresh Orange</span>
+
+              <span>🍎 Rotten Apple</span>
+
+              <span>🍌 Rotten Banana</span>
+
+              <span>🍊 Rotten Orange</span>
+
+            </div>
+
+          </div>
+
+
+          <!-- Accuracy -->
+          <div class="accuracy-container">
+
+            <div class="accuracy-heading">
+
+              <span>
+                Final Test Accuracy
+              </span>
+
+              <strong>
+                99.26%
+              </strong>
+
+            </div>
+
+            <div class="accuracy-track">
+
+              <div
+                class="accuracy-fill"
+                style="width: 99.26%;"
+              ></div>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </section>
+
+    </main>
+
+
+    <!-- ================= FOOTER ================= -->
+    <footer>
+
+      <p>
+        © 2026 FoodFresh AI • Food Freshness Detection System
+      </p>
+
+      <p>
+        Machine Learning • Deep Learning • Computer Vision
+      </p>
+
+    </footer>
+
+  </div>
+
+
+  <!-- Background particles -->
   <div id="particles-js"></div>
-</body>
 
-<script src="{{ url_for('static', filename='js/particles/particles.min.js') }}"></script>
-<script src="{{ url_for('static', filename='js/particles/particlesConfig.js') }}"></script>
-<script src="{{ url_for('static', filename='js/app.js') }}"></script>
-<script src="{{ url_for('static', filename='js/dragDrop.js') }}"></script>
-<script src="{{ url_for('static', filename='js/capture.js') }}"></script>
-<script src="{{ url_for('static', filename='js/utils.js') }}"></script>
+
+  <!-- ================= JAVASCRIPT ================= -->
+
+  <script
+    src="{{ url_for('static', filename='js/particles/particles.min.js') }}">
+  </script>
+
+  <script
+    src="{{ url_for('static', filename='js/particles/particlesConfig.js') }}">
+  </script>
+
+  <script
+    src="{{ url_for('static', filename='js/app.js') }}?v=10">
+  </script>
+
+  <script
+    src="{{ url_for('static', filename='js/dragDrop.js') }}?v=10">
+  </script>
+
+  <script
+    src="{{ url_for('static', filename='js/capture.js') }}?v=10">
+  </script>
+
+  <script
+    src="{{ url_for('static', filename='js/utils.js') }}?v=10">
+  </script>
+
+</body>
 
 </html>

@@ -1,6 +1,6 @@
 Flask==3.1.3
 Flask-Cors
-tensorflow==2.15.1
+tensorflow==2.16.1
 numpy==1.26.4
 Pillow==12.0.0
 h5py==3.16.0

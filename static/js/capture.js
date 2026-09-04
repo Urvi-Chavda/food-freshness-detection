@@ -19,21 +19,68 @@ async function webcamSetUp() {
 
     stopCamera();
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia
+    ) {
 
       alert("Your browser does not support camera access.");
       return;
+
     }
 
 
-    // Laptop/Desktop friendly camera constraints
-    const stream =
-      await navigator.mediaDevices.getUserMedia({
+    // Mobile: prefer rear/back camera
+    // Laptop/Desktop: uses available webcam
+    const constraints = {
 
-        video: true,
-        audio: false
+      video: {
+        facingMode: {
+          ideal: "environment"
+        },
 
-      });
+        width: {
+          ideal: 1280
+        },
+
+        height: {
+          ideal: 720
+        }
+      },
+
+      audio: false
+    };
+
+
+    let stream;
+
+    try {
+
+      stream =
+        await navigator.mediaDevices.getUserMedia(
+          constraints
+        );
+
+    }
+
+    catch (constraintError) {
+
+      console.warn(
+        "Rear camera preference failed. Trying default camera:",
+        constraintError
+      );
+
+
+      // Fallback for laptop or unsupported devices
+      stream =
+        await navigator.mediaDevices.getUserMedia({
+
+          video: true,
+          audio: false
+
+        });
+
+    }
 
 
     currentStream = stream;
@@ -41,51 +88,95 @@ async function webcamSetUp() {
     video.srcObject = stream;
 
 
-    video.onloadedmetadata = async function () {
+    video.setAttribute(
+      "playsinline",
+      ""
+    );
 
-      try {
+    video.setAttribute(
+      "autoplay",
+      ""
+    );
 
-        await video.play();
-
-        streaming = true;
-
-        videoHeight =
-          video.videoHeight ||
-          480;
+    video.setAttribute(
+      "muted",
+      ""
+    );
 
 
-        if (webcamButton) {
+    video.onloadedmetadata =
+      async function () {
 
-          webcamButton.disabled = false;
+        try {
 
-          webcamButton.innerHTML =
-            "📸 Analyze Live Frame";
+          await video.play();
+
+          streaming = true;
+
+          videoHeight =
+            video.videoHeight ||
+            480;
+
+
+          if (webcamButton) {
+
+            webcamButton.disabled = false;
+
+            webcamButton.innerHTML =
+              "📸 Analyze Live Frame";
+
+          }
+
+
+          const track =
+            currentStream
+              ?.getVideoTracks?.()[0];
+
+
+          if (track) {
+
+            const settings =
+              track.getSettings();
+
+            console.log(
+              "Camera started successfully:",
+              {
+                width:
+                  settings.width ||
+                  video.videoWidth,
+
+                height:
+                  settings.height ||
+                  video.videoHeight,
+
+                facingMode:
+                  settings.facingMode ||
+                  "unknown",
+
+                deviceId:
+                  settings.deviceId ||
+                  "unknown"
+              }
+            );
+
+          }
 
         }
 
+        catch (playError) {
 
-        console.log(
-          "Camera started successfully:",
-          video.videoWidth,
-          video.videoHeight
-        );
+          console.error(
+            "Video Play Error:",
+            playError
+          );
 
-      }
+          alert(
+            "Camera opened but video could not start."
+          );
 
-      catch (playError) {
+        }
 
-        console.error(
-          "Video Play Error:",
-          playError
-        );
-
-        alert(
-          "Camera opened but video could not start."
-        );
-
-      }
-
-    };
+      };
 
 
   }
@@ -113,7 +204,7 @@ async function webcamSetUp() {
     ) {
 
       alert(
-        "Camera permission is blocked. Please allow camera access."
+        "Camera permission is blocked. Please allow camera access from browser settings."
       );
 
     }
@@ -123,7 +214,7 @@ async function webcamSetUp() {
     ) {
 
       alert(
-        "No webcam was found on this computer."
+        "No camera was found on this device."
       );
 
     }
@@ -133,7 +224,7 @@ async function webcamSetUp() {
     ) {
 
       alert(
-        "Your webcam is being used by another application. Close Camera, Zoom, Teams or Meet and try again."
+        "Camera is being used by another application. Close Camera, WhatsApp, Zoom, Teams or Meet and try again."
       );
 
     }
@@ -144,6 +235,16 @@ async function webcamSetUp() {
 
       alert(
         "The selected camera configuration is not supported."
+      );
+
+    }
+
+    else if (
+      error.name === "SecurityError"
+    ) {
+
+      alert(
+        "Camera access requires a secure HTTPS connection."
       );
 
     }
@@ -178,6 +279,7 @@ function takePictureAndClassify() {
     );
 
     return;
+
   }
 
 
@@ -188,6 +290,21 @@ function takePictureAndClassify() {
     video.videoHeight;
 
 
+  if (
+    !sourceWidth ||
+    !sourceHeight
+  ) {
+
+    alert(
+      "Unable to read camera frame."
+    );
+
+    return;
+
+  }
+
+
+  // Capture center 60% area
   const cropSize =
     Math.min(
       sourceWidth,
@@ -244,10 +361,11 @@ function takePictureAndClassify() {
       if (!blob) {
 
         alert(
-          "Unable to capture image from webcam."
+          "Unable to capture image from camera."
         );
 
         return;
+
       }
 
 
@@ -256,7 +374,7 @@ function takePictureAndClassify() {
 
           [blob],
 
-          "webcam_capture.jpg",
+          "camera_capture.jpg",
 
           {
             type: "image/jpeg"
@@ -311,6 +429,8 @@ function stopCamera() {
 
   if (video) {
 
+    video.pause();
+
     video.srcObject = null;
 
   }
@@ -359,7 +479,7 @@ function initializeCameraEvents() {
   }
 
 
-  if (selectElement) {
+  if (typeof selectElement !== "undefined" && selectElement) {
 
     selectElement.addEventListener(
       "change",
@@ -395,5 +515,11 @@ window.addEventListener(
 
 window.addEventListener(
   "beforeunload",
+  stopCamera
+);
+
+
+window.addEventListener(
+  "pagehide",
   stopCamera
 );
